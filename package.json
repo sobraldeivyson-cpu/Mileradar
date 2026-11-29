@@ -1,0 +1,15 @@
+{
+  "name": "mileradar",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch server/index.mjs",
+    "start": "node --env-file-if-exists=.env server/index.mjs",
+    "demo": "node scripts/demo.mjs",
+    "test": "node --test --test-isolation=none",
+    "admin": "node --env-file-if-exists=.env server/operator.mjs admin",
+    "recovery": "node --env-file-if-exists=.env server/operator.mjs recovery"
+  }
+}

@@ -21,3 +21,16 @@ export function createRecoveryToken(db,email) {
   });
   return token;
 }
+
+export function createInvite(db,email) {
+  email=email.trim().toLowerCase();
+  if(email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Informe um e-mail válido.');
+  const token=randomToken();
+  atomic(db,()=>{
+    if(db.prepare('SELECT 1 FROM users WHERE email=?').get(email)) throw new Error('Já existe uma conta para este e-mail.');
+    db.prepare(`INSERT INTO invites (email,token,expires) VALUES(?,?,?)
+      ON CONFLICT(email) DO UPDATE SET token=excluded.token,expires=excluded.expires,used_at=NULL`)
+      .run(email,tokenHash(token),Date.now()+7*86400000);
+  });
+  return token;
+}

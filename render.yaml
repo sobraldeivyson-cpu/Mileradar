@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: mileradar-beta
+    runtime: node
+    plan: starter
+    buildCommand: npm test
+    startCommand: npm start
+    autoDeployTrigger: checksPass
+    healthCheckPath: /healthz
+    disk:
+      name: mileradar-sqlite
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.3
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: MILERADAR_BETA
+        value: "1"
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: DATABASE_PATH
+        value: /var/data/mileradar.sqlite
+      - key: APP_ORIGIN
+        sync: false
+      - key: MILERADAR_OWNER_EMAIL
+        sync: false
+      - key: MILERADAR_TERMS_VERSION
+        sync: false
+      - key: MILERADAR_TERMS_URL
+        sync: false
+      - key: MILERADAR_PRIVACY_URL
+        sync: false
+      - key: MILERADAR_FROM_EMAIL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false

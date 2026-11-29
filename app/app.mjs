@@ -8,6 +8,7 @@ const app=document.querySelector('#app');
 const modal=document.querySelector('#modal');
 const toast=document.querySelector('#toast');
 const standalone=document.querySelector('meta[name="mileradar-edition"]')?.content==='demo';
+const betaRequired=!!document.querySelector('meta[name="mileradar-beta"]');
 const demo=standalone ? (await import('../lib/demo-storage.mjs')).createDemoStore() : null;
 function storedTheme() {
   try { return localStorage.getItem('mileradar-theme')==='dark'?'dark':'light'; }
@@ -25,10 +26,13 @@ let menuOpen=false;
 let toastTimer;
 let onboardingStep=-1;
 let pendingMutation=false;
+let access=null;
+let authMessage='';
+const authPages=['entrar','convite','confirmar','recuperar','confirmacao','nova-senha'];
 
 const route=()=>{
   const [page,sub='']=(location.hash.slice(1)||'dashboard').split('/');
-  return [Object.hasOwn(pages,page)?page:'dashboard',sub];
+  return [Object.hasOwn(pages,page)||(access&&authPages.includes(page))?page:'dashboard',sub];
 };
 async function api(path,data) {
   if(demo) {
@@ -36,16 +40,19 @@ async function api(path,data) {
     if(path==='admin') return demo.admin();
     return demo.mutate(path,data);
   }
-  const response=await fetch('/api/'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  let response;
+  try { response=await fetch('/api/'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}); }
+  catch { throw new Error('Conexão indisponível. Tente novamente.'); }
   const result=await response.json();
-  if(!response.ok) throw new Error(result.error||'Não foi possível carregar.');
+  if(!response.ok) throw Object.assign(new Error(result.error||'Não foi possível carregar.'),{code:result.code,status:response.status});
   return result;
 }
 async function reload() {
   if(demo) { s=demo.state(); return; }
   try {
     const data=await api('state');
-    s=data.user?data:{...demoState(data.promotions),preferences:{...preferences},reads:s.user?[]:s.reads};
+    access=data.auth||null;
+    s=data.user?data:access?{user:null,preferences:{...preferences}}:{...demoState(data.promotions),preferences:{...preferences},reads:s.user?[]:s.reads};
     offline=false;
   } catch { offline=true; }
 }
@@ -60,13 +67,21 @@ function navLink([id,label,glyph],page) {
 }
 function render() {
   const [page,sub]=route();
-  const label=pages[page][0];
+  const label=pages[page]?.[0]||'Acesso';
   const theme=s.preferences.theme;
   const canAdmin=standalone || s.user?.role==='admin';
   document.documentElement.dataset.theme=theme;
   document.title=label+' · MileRadar';
   app.removeAttribute('aria-busy');
-  if(page==='inicio') { app.innerHTML=view.landing(s); return; }
+  if(betaRequired&&!access) {
+    app.innerHTML=`<main class="main"><section class="panel">${view.empty('info','Conexão indisponível','O MileRadar não conseguiu consultar o serviço de acesso.',view.btn('Tentar novamente','retry-access'))}</section></main>`;
+    return;
+  }
+  if(page==='inicio') { app.innerHTML=view.landing(s,!!access); return; }
+  if(access&&(authPages.includes(page)||!s.user)) {
+    renderAuth(authPages.includes(page)?page:'entrar',sub);
+    return;
+  }
   const shortcuts={compras:4,cartao:6,transferencia:1};
   const index=Object.hasOwn(shortcuts,sub)?shortcuts[sub]:(/^\d+$/.test(sub)&&Number(sub)<calculators.length?Number(sub):0);
   const content={
@@ -128,7 +143,48 @@ function form(title,desc,path,fields,label='Salvar',id='') {
   <datalist id="program-list">${[...new Set([...programs,...s.accounts.map(a=>a.program)])].map(name=>`<option value="${esc(name)}"></option>`).join('')}</datalist>
   <p class="form-error" role="alert"></p><div class="modal-actions">${onboardingStep>=0?btn('Pular etapa','onboard-next','','secondary'):btn('Cancelar','close','','secondary')}<button class="btn primary" type="submit">${label}</button></div></form>`);
 }
+function renderAuth(page,token) {
+  const specs={
+    entrar:['Entrar no MileRadar','Acesse sua carteira e continue seu planejamento.','login','Entrar'],
+    convite:['Criar conta','Use o convite da beta enviado para o seu e-mail.','register','Criar conta'],
+    confirmar:['Confirme seu e-mail','Confirme o endereço para abrir sua conta na beta.','confirm','Confirmar e-mail'],
+    recuperar:['Recuperar senha','Informe seu e-mail para receber o link de recuperação.','request-recovery','Solicitar link'],
+    confirmacao:['Reenviar confirmação','Informe o e-mail usado para criar sua conta.','request-confirmation','Solicitar confirmação'],
+    'nova-senha':['Definir nova senha','Escolha uma nova senha para entrar no MileRadar.','recovery','Salvar nova senha']
+  };
+  const [title,desc,path,label]=specs[page];
+  document.title=title+' · MileRadar';
+  const mailNotice=!access.mailReady && ['convite','recuperar','confirmacao'].includes(page)
+    ? '<p class="auth-notice">O envio de e-mails ainda está indisponível nesta instalação.</p>' : '';
+  const password=(label,mode='current-password')=>`<label class="password-field">${label}<span><input name="password" type="password" autocomplete="${mode}" required maxlength="128" ${mode==='new-password'?'minlength="12"':''}><button type="button" class="btn flat" data-action="toggle-password" aria-pressed="false">Mostrar</button></span></label>`;
+  const confirmation=()=>'<label>Confirmar senha<input name="confirmation" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>';
+  const email='<label>E-mail<input name="email" type="email" autocomplete="email" required maxlength="254"></label>';
+  const safeToken=/^[A-Za-z0-9_-]{43}$/.test(token)?token:'';
+  const isSignedLink=['confirmar','nova-senha'].includes(page);
+  const inputs={
+    entrar:email+password('Senha')+'<label class="checkbox-row"><input type="checkbox" name="remember"> Lembrar acesso</label>',
+    convite:'<label>Nome completo<input name="name" autocomplete="name" required maxlength="80"></label>'+email
+      +(safeToken?`<input type="hidden" name="invite" value="${safeToken}">`:field('invite','Código do convite'))
+      +password('Senha','new-password')+'<small id="strength" aria-live="polite">Use pelo menos 12 caracteres.</small>'+confirmation()
+      +`<label class="checkbox-row"><input type="checkbox" name="accepted" required><span>Li e aceito os <a href="${view.safeHref(access.legal.terms)}" target="_blank" rel="noopener noreferrer">Termos de Uso</a> e a <a href="${view.safeHref(access.legal.privacy)}" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>.</span></label>`,
+    confirmar:`<input type="hidden" name="token" value="${safeToken}">`,
+    recuperar:email,confirmacao:email,
+    'nova-senha':`<input type="hidden" name="token" value="${safeToken}">`+password('Nova senha','new-password')+'<small id="strength" aria-live="polite">Use pelo menos 12 caracteres.</small>'+confirmation()
+  }[page];
+  const links=page==='entrar'
+    ? view.link('Criar conta','convite','','flat')+view.link('Esqueci minha senha','recuperar','','flat')
+    : view.link('Voltar ao login','entrar','','flat')+(page==='confirmar'?view.link('Reenviar confirmação','confirmacao','','flat'):'');
+  const expired=page==='entrar'&&access.expired?'Sua sessão expirou. Entre novamente.':'';
+  app.innerHTML=`<main class="auth-screen"><div class="auth-inner"><a class="brand" href="#inicio">${brand()}</a><section class="panel auth-card">
+    <h1>${title}</h1><p>${desc}</p>${mailNotice}${authMessage||expired?`<div class="notice" role="status">${esc(authMessage||expired)}</div>`:''}
+    ${isSignedLink&&!safeToken?'<p class="form-error">Link inválido. Solicite um novo e-mail.</p>':`<form data-path="${path}" data-auth-page="true"><div class="form-grid one">${inputs}</div><p class="form-error" role="alert"></p><button type="submit" class="btn primary full">${label}</button></form>`}
+    <div class="auth-links">${links}</div></section></div><div class="auth-art"><p>Organize seus pontos.<br>Planeje sua próxima viagem.</p></div></main>`;
+}
 function auth(action) {
+  if(access) {
+    location.hash={login:'entrar',register:'convite',recovery:'recuperar'}[action];
+    return;
+  }
   if(standalone) return show('Conta pessoal indisponível nesta edição','Abra a versão com servidor para criar uma conta e salvar seus dados.',`<div class="modal-actions">${btn('Continuar demonstração','close','','secondary')}</div>`);
 
   if(action==='login') show('Entrar no MileRadar','Acesse sua carteira e continue seu planejamento.',`<form data-path="login"><div class="form-grid one">${field('email','E-mail',{type:'email'})}${field('password','Senha',{type:'password'})}</div><p class="form-error" role="alert"></p><div class="auth-links">${btn('Recuperar senha','recovery','','flat')}${btn('Criar conta','register','','flat')}</div><button class="btn primary full" type="submit">Entrar</button></form>`);
@@ -172,6 +228,7 @@ function editor(kind,id='') {
     f('title','Título'),f('category','Categoria',{value:categories[0],items:categories.map(v=>[v,v])}),p(),
     f('benefit','Benefício',{required:false,placeholder:'Ex.: até 80% de bônus'}),n('percent','Percentual informado','',{required:false}),
     f('status','Estado',{value:'candidate',items:[['candidate','Candidata'],['approved','Aprovada'],['rejected','Rejeitada']]}),
+    ...(access?[f('audience','Visibilidade',{value:'owner',items:[['owner','Apenas proprietário'],['beta','Beta · autorização comercial registrada na evidência']]})]:[]),
     d('starts','Início'),d('ends','Fim (inclusive)'),f('official',standalone?'Link de teste (HTTPS)':'Regulamento oficial (HTTPS)',{type:'url',required:false}),
     f('conditions','Condições e elegibilidade',{type:'textarea',required:false}),f('evidence','Evidência verificada',{type:'textarea',required:false})],'Salvar decisão',id);
 }
@@ -213,6 +270,27 @@ document.addEventListener('click',async event=>{
   try {
     if(['login','register','recovery'].includes(kind)) auth(kind);
     else if(kind==='close') modal.close();
+    else if(kind==='retry-access') { await reload(); render(); }
+    else if(kind==='toggle-password') {
+      const input=clicked.closest('.password-field').querySelector('input');
+      input.type=input.type==='password'?'text':'password';
+      clicked.setAttribute('aria-pressed',String(input.type==='text'));
+      clicked.textContent=input.type==='text'?'Ocultar':'Mostrar';
+    }
+    else if(kind==='profile-edit') form('Editar perfil','','profile',[field('name','Nome completo',{value:s.user.name})]);
+    else if(kind==='profile-password') form('Alterar senha','Você voltará à tela de login após alterar a senha.','password',[
+      field('current','Senha atual',{type:'password'}),field('password','Nova senha (mínimo de 12 caracteres)',{type:'password'}),field('confirmation','Confirmar nova senha',{type:'password'})
+    ]);
+    else if(kind==='profile-delete') form('Solicitar exclusão','A solicitação será analisada pelo responsável pela beta.','deletion-request',[field('current','Confirme sua senha',{type:'password'})],'Solicitar exclusão');
+    else if(kind==='profile-export') {
+      const data=await api('export');
+      const href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+      const link=document.createElement('a');
+      link.href=href;
+      link.download='meus-dados-mileradar.json';
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(href),1000);
+    }
     else if(kind==='menu') { menuOpen=!menuOpen; render(); }
     else if(kind==='demo-regulation'&&standalone) {
       const row=demo.admin().rows.find(entry=>entry.id===args[0]);
@@ -256,6 +334,11 @@ document.addEventListener('change',event=>{
 });
 document.addEventListener('input',event=>{
   if(event.target.closest('#calc-form')) calculate();
+  const meter=document.querySelector('#strength');
+  if(meter&&event.target.name==='password') {
+    const password=event.target.value;
+    meter.textContent=password.length<12?'Use pelo menos 12 caracteres.':password.length>=18?'Comprimento forte. Use uma senha exclusiva.':'Comprimento mínimo atendido. Uma senha mais longa é melhor.';
+  }
 });
 document.addEventListener('submit',async event=>{
   event.preventDefault();
@@ -264,28 +347,47 @@ document.addEventListener('submit',async event=>{
   const path=form.dataset.path;
   if(!path||pendingMutation) return;
   const payload={};
-  for(const [key,value] of new FormData(form)) payload[key]=form.elements[key].type==='number'?(value===''?null:Number(value)):value;
+  for(const [key,value] of new FormData(form)) payload[key]=form.elements[key].type==='number'?(value===''?null:Number(value)):form.elements[key].type==='checkbox'?form.elements[key].checked:value;
   if(form.dataset.id) payload.id=form.dataset.id;
   if(form.dataset.table) payload.table=form.dataset.table;
   const submit=form.querySelector('[type="submit"]');
   submit.disabled=true;
+  const submitLabel=submit.textContent;
+  if(form.dataset.authPage) submit.textContent='Aguarde…';
   pendingMutation=true;
   try {
     await mutate(path,payload);
-    if(path==='register') {
+    if(access&&['register','request-recovery','request-confirmation'].includes(path)) {
+      authMessage=path==='register'?'Confirme seu e-mail para entrar. Confira também a pasta de spam.':'Se o endereço estiver habilitado para esta ação, você receberá um e-mail.';
+      location.hash='entrar';
+      render();
+    } else if(path==='confirm' || path==='register') {
       location.hash='dashboard';
       show('Personalize seu painel','Adicione um programa, um cartão, um clube e uma meta. Você pode pular qualquer etapa.',`<div class="modal-actions">${btn('Agora não','close','','secondary')}${btn('Começar','onboard-start','plus')}</div>`);
-    } else if(path==='recovery') {
+    } else if(path==='recovery'||path==='password') {
+      if(modal.open) modal.close();
+      if(access) authMessage='Senha redefinida. Entre com a nova senha.';
       auth('login');
-      notice('Senha redefinida. Entre com a nova senha.');
+      if(!access) notice('Senha redefinida. Entre com a nova senha.');
+
     } else if(onboardingStep>=0) advanceOnboarding();
     else {
       modal.close();
-      if(path==='login') location.hash='dashboard';
+      if(path==='login') { authMessage=''; location.hash='dashboard'; }
       notice(path==='login'?'Bem-vindo ao seu painel.':standalone?(s.persistent?'Alteração salva neste navegador.':'Alteração mantida enquanto a página estiver aberta.'):'Registro atualizado.');
     }
-  } catch(error) { form.querySelector('.form-error').textContent=error.message; }
-  finally { pendingMutation=false; submit.disabled=false; }
+  } catch(error) {
+    const alert=form.querySelector('.form-error');
+    alert.textContent=error.message;
+    if(error.code==='email_unconfirmed') alert.insertAdjacentHTML('beforeend',' '+view.link('Reenviar confirmação','confirmacao','','flat'));
+    if(error.code==='session_required') {
+      await reload();
+      if(modal.open) modal.close();
+      authMessage='Sua sessão expirou. Entre novamente.';
+      auth('login');
+      render();
+    }
+  } finally { pendingMutation=false; submit.disabled=false; submit.textContent=submitLabel; }
 });
 modal.addEventListener('close',()=>{onboardingStep=-1;});
 window.addEventListener('hashchange',()=>{

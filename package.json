@@ -9,6 +9,9 @@
     "start": "node --env-file-if-exists=.env server/index.mjs",
     "demo": "node scripts/demo.mjs",
     "test": "node --test --test-isolation=none",
+    "backup": "node --env-file-if-exists=.env scripts/snapshot.mjs backup",
+    "restore": "node scripts/snapshot.mjs restore",
+    "invite": "node --env-file-if-exists=.env server/operator.mjs invite",
     "admin": "node --env-file-if-exists=.env server/operator.mjs admin",
     "recovery": "node --env-file-if-exists=.env server/operator.mjs recovery"
   }

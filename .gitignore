@@ -1,5 +1,16 @@
 .env
+.env.*
+!.env.example
 data/
+backup*/
 node_modules/
-*.db*
 dist/
+coverage/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.pem
+*.key
+*.p12
+*.pfx

@@ -3,14 +3,19 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
+const migrations = ['001_initial.sql','002_private_beta.sql'];
+
 export function openDatabase(path = process.env.DATABASE_PATH || './data/mileradar.sqlite') {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive:true, mode:0o700 });
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
   atomic(db, () => {
-    if (!db.prepare('PRAGMA user_version').get().user_version) {
-      db.exec(readFileSync(new URL('../migrations/001_initial.sql',import.meta.url),'utf8'));
-      db.exec('PRAGMA user_version=1');
+    const current=db.prepare('PRAGMA user_version').get().user_version;
+    if(current>migrations.length) throw new Error('O banco requer uma versão mais recente do MileRadar.');
+    for(const [index,migration] of migrations.entries()) {
+      if(index<current) continue;
+      db.exec(readFileSync(new URL('../migrations/'+migration,import.meta.url),'utf8'));
+      db.exec('PRAGMA user_version='+String(index+1));
     }
   });
   return db;

@@ -83,7 +83,7 @@ test('API, sessão, isolamento, persistência e administração',async t=>{
   const operator=openDatabase(databasePath);
   t.after(()=>operator.close());
   grantAdmin(operator,alice.email);
-  assert.equal((await call('admin',undefined,a.cookie)).body.sources.length,4);
+  assert.equal((await call('admin',undefined,a.cookie)).body.sources.length,5);
   assert.equal((await call('promotion',{...campaign,status:'approved',evidence:''},a.cookie)).status,400);
   assert.equal((await call('promotion',campaign,a.cookie)).status,200);
   assert.equal((await call('promotion',{...campaign,title:'Outro título'},a.cookie)).status,409);

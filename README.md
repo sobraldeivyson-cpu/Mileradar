@@ -77,3 +77,9 @@ Para múltiplas instâncias, planeje migrar para PostgreSQL, manter políticas d
 `npm test` cobre as 11 fórmulas, cálculos da carteira, projeções, classificação, validade, autenticação, autorização, isolamento, persistência, recuperação e revisão administrativa. O teste de API executa o mesmo handler do servidor com requisições em memória e banco em disco reaberto. O ambiente bloqueou a abertura da porta da prévia e o navegador gerenciado recusou arquivos locais. Verificação visual e fluxo HTTP por socket devem ser executados no ambiente de destino.
 
 [Metodologias](docs/metodologia.md) · [Limitações, custos e evolução](docs/limitacoes.md)
+
+## Beta privada e publicação
+
+A execução local padrão continua adequada à demonstração e aos testes. Em produção, `MILERADAR_BETA=1` é obrigatório. O usuário só entra após convite e confirmação do endereço. O administrador é concedido pelo operador e restrito ao e-mail proprietário configurado. A beta tem recuperação por link, mudança de senha, exportação e solicitação de exclusão. Para coletar promoções reais, é necessário completar a autorização e integração previstas para a fase 3.
+
+Veja o [roteiro de publicação](docs/publicacao.md) e a [revisão preliminar das fontes](docs/fontes.md).

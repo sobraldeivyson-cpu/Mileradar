@@ -2,6 +2,7 @@ services:
   - type: web
     name: mileradar-beta
     runtime: node
+    branch: main
     plan: starter
     buildCommand: npm test
     startCommand: npm start
@@ -24,8 +25,8 @@ services:
         value: "1"
       - key: DATABASE_PATH
         value: /var/data/mileradar.sqlite
-      - key: APP_ORIGIN
-        sync: false
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
       - key: MILERADAR_OWNER_EMAIL
         sync: false
       - key: MILERADAR_TERMS_VERSION

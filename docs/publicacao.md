@@ -18,23 +18,21 @@ O Resend publica uma franquia grátis de 100 e-mails diários e 3.000 mensais. A
 
 Retenha SQLite enquanto a beta usa uma instância. O aplicativo aplica isolamento por identificador do usuário, consultas parametrizadas e papéis no servidor. SQLite não oferece RLS. Uma futura migração, quando carga ou alta disponibilidade justificarem, deve validar contagens e relacionamentos em ambiente paralelo, estabelecer RLS por tabela, reconciliar hashes e contas com o provedor de identidade e testar exportação e restauração antes do corte. Preserve o arquivo SQLite original até o aceite.
 
-## Ordem de implementação no ambiente externo
+## Preparar a conta no Render
 
-1. Vincular um repositório GitHub vazio e privado. A branch `main` tem o histórico da versão aprovada e as mudanças da beta. O workflow executa os testes. Arquivos de dados, chaves e credenciais ficam fora do Git.
-2. Depois de aprovar o custo, conectar só esse repositório ao Render e criar o Blueprint do `render.yaml`. Ele solicita um serviço Starter, disco de 1 GB e verifica `/healthz`. Os deploys automáticos rodam após as verificações do GitHub. O ambiente inicial usa o hostname real gerado pelo Render, em HTTPS, como `APP_ORIGIN`.
-3. Revisar documentos legais e versões. Configurar seus dois endereços HTTPS, um e-mail proprietário, um remetente verificado e a chave de envio. Nenhuma chave ou senha deve ser enviada pelo chat. `MILERADAR_OWNER_EMAIL` restringe o papel administrativo efetivo na beta. Conceda o papel no terminal da hospedagem após confirmar a conta.
-4. Criar convites individuais e confirmar entrega, login, recuperação, isolamento, persistência após redeploy e autorização. Restringir a edição manual de campanhas ao proprietário. A visibilidade começa como **Apenas proprietário**. Usar **Beta** somente com autorização de distribuição verificada e registrada nas evidências.
-5. Confirmar a decisão sobre a instalação ZULKO que usa o subdomínio. Só então planejar o DNS, testar o certificado público e atualizar `APP_ORIGIN`. Convites e links de e-mail recém-criados usarão o novo endereço. Os links anteriores carregam o endereço anterior, então faça o corte em uma janela combinada.
+1. Crie uma conta em [Render](https://dashboard.render.com/register). Em **Account Settings → Account Security → Git Deployment Credentials**, conecte sua conta GitHub. Quando o GitHub pedir os repositórios, selecione apenas **sobraldeivyson-cpu/Mileradar**.
+2. No painel Render, abra **New → Blueprint**, selecione o repositório e a branch **main**. O Render lê o arquivo `render.yaml`. Confira se o resumo mostra um serviço **Starter**, disco persistente de **1 GB** em `/var/data` e caminho do banco `/var/data/mileradar.sqlite`. A base de US$ 7,25/mês foi reconfirmada em 04/12/2026. Só confirme a criação depois de aprovar o custo.
+3. Preencha no painel o e-mail proprietário (`MILERADAR_OWNER_EMAIL`), a versão dos termos (`MILERADAR_TERMS_VERSION`) e as URLs HTTPS dos documentos revisados (`MILERADAR_TERMS_URL`, `MILERADAR_PRIVACY_URL`). Configure o remetente verificado (`MILERADAR_FROM_EMAIL`) e a chave do Resend (`RESEND_API_KEY`) em **Environment**. Trate a chave como segredo.
+4. A implantação inicial usa o URL HTTPS fornecido pelo Render. O serviço executa os testes, verifica `/healthz` e usa implantações automáticas após as verificações do GitHub. Confira o acesso no URL do Render, a emissão de convites, a entrega de e-mail, login, recuperação, isolamento e persistência após uma nova implantação. Conceda o papel administrativo ao proprietário confirmado.
+5. Restrinja a edição manual de campanhas ao proprietário. A visibilidade começa como **Apenas proprietário**. Use **Beta** somente com autorização de distribuição verificada e registrada nas evidências.
 
-[Blueprints Render](https://render.com/docs/blueprint-spec)
+[Conectar o GitHub ao Render](https://render.com/docs/git-provider) · [Blueprints Render](https://render.com/docs/blueprints) · [Variáveis do Render](https://render.com/docs/environment-variables)
 
-## DNS observado e mudança futura
+## Domínio futuro
 
-Em 29/11/2026, os nameservers públicos de `zulko.com.br` eram `ns59.domaincontrol.com` e `ns60.domaincontrol.com`, compatíveis com DNS GoDaddy. `app.zulko.com.br` tem registro A público e responde por HTTPS com o título **ZULKO — Módulo Comercial para locação e venda de equipamentos**. Um nome aleatório na mesma zona retornou NXDOMAIN. Preserve o registro existente. Não use o IP observado como destino do MileRadar.
+O endereço planejado é `https://mileradar.zulko.com.br`. Use primeiro o endereço gerado pelo Render. O sistema ZULKO existente em `app.zulko.com.br` tem destino próprio e deve ser preservado.
 
-Se a mudança de destino for posteriormente autorizada, abra **GoDaddy → Meus produtos → zulko.com.br → DNS**. Registre primeiro o tipo, nome, valor e TTL atuais do registro **app**, para permitir reversão. Adicione apenas **app.zulko.com.br** em **Render → serviço → Settings → Custom Domains** e copie a instrução fornecida para esse serviço. Para um subdomínio, o Render normalmente solicita **CNAME**, nome **app**, apontando para o hostname exato que o painel exibir. Um CNAME exige retirar o A ou AAAA conflitante para esse mesmo nome. Proponha TTL de **600 segundos** se aceito pelo provedor e confirme o valor antes de gravar. Destino e alteração permanecem pendentes até haver um serviço provisionado e autorização para substituir o registro.
-
-Depois da alteração autorizada, compare o CNAME em resolvedores públicos independentes e use **Verify** no Render. O Render emite e gerencia o certificado TLS. Confirme abertura de `https://app.zulko.com.br`, certificado para o hostname, redirecionamento HTTP e login com a origem final. Se a decisão for manter o produto atual onde está, mantenha seu DNS e combine outro subdomínio com o proprietário.
+Quando houver autorização para a etapa de domínio, verifique os registros atuais de **mileradar** e adicione **mileradar.zulko.com.br** em **Render → serviço → Settings → Custom Domains**. Use as instruções e o destino fornecidos naquele momento pelo Render para o nome **mileradar**. Depois que o certificado e o HTTPS desse endereço forem confirmados, defina `APP_ORIGIN=https://mileradar.zulko.com.br` no ambiente do Render e teste novamente o login. Links de convite emitidos antes da troca ainda carregam o endereço anterior.
 
 [Configurar domínios no Render](https://render.com/docs/custom-domains)
 
@@ -46,7 +44,7 @@ Revise com o responsável o controlador e canal de contato, finalidades e bases 
 
 ## Agendamento e testes externos pendentes
 
-O cron da fase 3 deve começar em modo manual. O Render Cron usa UTC, e suas tarefas não montam o disco persistente do serviço. Uma opção a avaliar é um único cron chamando uma rota autenticada do próprio serviço, às 11:00 e 20:00 UTC enquanto São Paulo estiver em UTC−03:00. Automatização, segredos, custo e concorrência precisam ser verificados quando houver uma fonte autorizada. Nenhum cron foi contratado ou configurado.
+O cron da fase 3 deve começar em modo manual. O Render Cron usa UTC, e suas tarefas não montam o disco persistente do serviço. Uma opção a avaliar é um único agendamento chamando uma rota autenticada do próprio serviço, com no máximo duas coletas automáticas por dia. As janelas iniciais propostas são 08h00 e 17h00 de São Paulo (11h00 e 20h00 UTC enquanto São Paulo estiver em UTC−03h00). Automatização, segredos, custo e concorrência precisam ser verificados quando houver uma fonte autorizada. Nenhum cron foi contratado ou configurado.
 
 Foram verificados, em HTTPS local com certificado de teste, convite, confirmação por token, cookies, recuperação e login. O login, cadastro por convite e navegação foram exercitados no Chromium em 1440 × 900 e 390 × 844. A entrega de e-mail foi substituída por coletor de teste. Restam entrega de mensagens em caixa real, verificação dos links no host externo, DNS e TLS público, dados após redeploy e restore do volume remoto, teste de isolamento naquele ambiente e a primeira coleta com autorização registrada. Entrada com Google depende da futura integração OAuth e está ausente no formulário atual.
 

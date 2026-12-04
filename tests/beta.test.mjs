@@ -12,7 +12,7 @@ import { loadConfig } from '../server/config.mjs';
 import { copyDatabase, inspectSnapshot } from '../server/snapshots.mjs';
 import { today, dateAfter } from '../lib/domain.mjs';
 
-const origin='https://app.zulko.com.br';
+const origin='https://mileradar.zulko.com.br';
 const legal={version:'beta-teste',terms:'https://example.test/termos',privacy:'https://example.test/privacidade'};
 const ownerEmail='owner@example.test';
 
@@ -22,9 +22,14 @@ test('Beta exige origem segura e volume com caminho absoluto',()=>{
     MILERADAR_OWNER_EMAIL:ownerEmail,MILERADAR_TERMS_VERSION:legal.version,MILERADAR_TERMS_URL:legal.terms,MILERADAR_PRIVACY_URL:legal.privacy
   };
   assert.throws(()=>loadConfig({...env,MILERADAR_BETA:'0'}),/exige/);
-  assert.throws(()=>loadConfig({...env,APP_ORIGIN:'http://app.zulko.com.br'}),/HTTPS/);
+  assert.throws(()=>loadConfig({...env,APP_ORIGIN:'http://mileradar.zulko.com.br'}),/HTTPS/);
   assert.throws(()=>loadConfig({...env,DATABASE_PATH:'./dados.sqlite'}),/absoluto/);
   assert.equal(loadConfig(env).beta,true);
+  const renderEnv={...env,RENDER:'true',RENDER_EXTERNAL_URL:'https://mileradar-teste.onrender.com'};
+  assert.equal(loadConfig({...renderEnv,APP_ORIGIN:''}).appOrigin,renderEnv.RENDER_EXTERNAL_URL);
+  assert.equal(loadConfig(renderEnv).appOrigin,origin);
+  assert.throws(()=>loadConfig({...renderEnv,APP_ORIGIN:'',RENDER_EXTERNAL_URL:'http://mileradar-teste.onrender.com'}),/HTTPS/);
+  assert.throws(()=>loadConfig({...env,APP_ORIGIN:''}),/HTTPS/);
 });
 
 test('Beta protege convites, confirmação, sessões, recuperação, perfil e conteúdo privado', async t=>{
@@ -55,7 +60,7 @@ test('Beta protege convites, confirmação, sessões, recuperação, perfil e co
   assert.equal(start.cookie,undefined);
   assert.equal(start.body.confirmationRequired,true);
   await setImmediate();
-  assert.match(mails[0].link,/^https:\/\/app\.zulko\.com\.br\/#confirmar\//);
+  assert.match(mails[0].link,/^https:\/\/mileradar\.zulko\.com\.br\/#confirmar\//);
   assert.equal((await call('login',{email:ownerEmail,password})).body.code,'email_unconfirmed');
   const confirmed=await call('confirm',{token:token(mails[0])});
   assert.match(confirmed.session,/^__Host-mile_session=.*HttpOnly; SameSite=Lax; Secure$/);

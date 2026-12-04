@@ -1,3 +1,4 @@
+import { loadConfig } from './config.mjs';
 import { openDatabase } from './db.mjs';
 import { grantAdmin, createRecoveryToken, createInvite } from './operations.mjs';
 const [operation,email] = process.argv.slice(2);
@@ -12,9 +13,10 @@ try {
     grantAdmin(db,email);
     console.log('Permissão administrativa concedida.');
   } else if(operation==='invite') {
-    if(!process.env.APP_ORIGIN) throw new Error('Configure APP_ORIGIN antes de emitir convites.');
+    const {appOrigin}=loadConfig();
+    if(!appOrigin) throw new Error('Configure APP_ORIGIN antes de emitir convites.');
     const token=createInvite(db,email);
-    console.log('Convite individual, válido por sete dias. Envie por um canal privado:\n'+process.env.APP_ORIGIN+'/#convite/'+token);
+    console.log('Convite individual, válido por sete dias. Envie por um canal privado:\n'+appOrigin+'/#convite/'+token);
   } else {
     if(process.env.MILERADAR_BETA==='1') throw new Error('A beta usa a recuperação via e-mail.');
     const token = createRecoveryToken(db,email);
